@@ -1,0 +1,26 @@
+name: Rastrear e indexar
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python crawler.py
+      - name: Guardar el índice
+        run: |
+          git config user.name "tct-bot"
+          git config user.email "tct-bot@users.noreply.github.com"
+          git add index.json
+          git commit -m "Actualizar índice" || echo "Sin cambios"
+          git push
