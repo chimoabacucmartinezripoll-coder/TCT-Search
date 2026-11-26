@@ -7,7 +7,7 @@ import urllib.request
 import urllib.robotparser
 from collections import Counter, deque
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urldefrag, urlparse
+from urllib.parse import urljoin, urldefrag, urlparse, quote
 
 UA = 'TCTSearchBot/1.0 (proyecto educativo)'
 MAX_PAGES = 500
@@ -93,9 +93,12 @@ def normalizar(url):
         return None
     if p.path.lower().endswith(SKIP_EXT):
         return None
-    if ':' in p.path.rsplit('/', 1)[-1]:  # páginas especiales (Archivo:, Categoría:...)
+    # páginas internas tipo Especial:, Archivo:, Categoría:... en cualquier tramo
+    if any(':' in tramo for tramo in p.path.split('/')):
         return None
-    return url
+    # convierte tildes y eñes al formato que entiende internet (á -> %C3%A1)
+    ruta = quote(p.path, safe="/%:@!$&'()*+,;=-._~")
+    return p._replace(path=ruta).geturl()
 
 
 def tokens(texto):
@@ -106,7 +109,8 @@ def tokens(texto):
 
 def rastrear():
     with open('seeds.txt', encoding='utf-8') as f:
-        semillas = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+        lineas = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+    semillas = [normalizar(s) or s for s in lineas]
     dominios = {urlparse(s).netloc for s in semillas}
     cola = deque(semillas)
     vistas = set(semillas)
