@@ -12,6 +12,7 @@ from urllib.parse import urljoin, urldefrag, urlparse, quote
 UA = 'TCTSearchBot/1.0 (proyecto educativo)'
 MAX_PAGES = 500
 DELAY = 1.0
+MAX_SECONDS = 900
 MAX_BYTES = 1_000_000
 SKIP_EXT = ('.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.pdf', '.zip',
             '.mp4', '.mp3', '.css', '.js', '.ico', '.xml', '.json')
@@ -115,8 +116,9 @@ def rastrear():
     cola = deque(semillas)
     vistas = set(semillas)
     paginas = []
+    inicio = time.time()
 
-    while cola and len(paginas) < MAX_PAGES:
+    while cola and len(paginas) < MAX_PAGES and time.time() - inicio < MAX_SECONDS:
         url = cola.popleft()
         if not permitido(url):
             continue
