@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TCT Search</title>
+  <style>
+    :root { --bg:#f6f7fb; --card:#fff; --texto:#1f2430; --sub:#5f6673; --linea:#d7dce6; --acento:#4b3fd6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#161a24; --card:#20232c; --texto:#e8eaf0; --sub:#9aa1b0; --linea:#3a3f4d; --acento:#a79fff; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--texto); font-family: system-ui, 'Segoe UI', sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 48px 16px; }
+    h1 { font-size: 42px; margin: 0 0 6px; letter-spacing: -1px; text-align: center; }
+    h1 span { color: var(--acento); }
+    .info { text-align: center; color: var(--sub); margin: 0 0 24px; font-size: 14px; }
+    #q { width: 100%; height: 48px; border-radius: 24px; border: 1px solid var(--linea); padding: 0 22px;
+         font-size: 16px; background: var(--card); color: var(--texto); }
+    :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+    #meta { color: var(--sub); font-size: 13px; margin: 18px 4px 8px; }
+    .res { background: var(--card); border: 1px solid var(--linea); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+    .res a { color: var(--acento); font-size: 18px; text-decoration: none; }
+    .res a:hover { text-decoration: underline; }
+    .url { color: var(--sub); font-size: 12px; margin: 2px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sn { margin: 0; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>TCT <span>Search</span></h1>
+  <p class="info" id="info">Cargando el índice…</p>
+  <input id="q" type="search" placeholder="Busca en el índice" aria-label="Buscar" disabled autofocus>
+  <div id="meta"></div>
+  <div id="resultados"></div>
+</main>
+
+<script>
+let DATA = null
+const q = document.getElementById('q')
+const info = document.getElementById('info')
+const meta = document.getElementById('meta')
+const out = document.getElementById('resultados')
+
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const tokens = s => (norm(s).match(/[a-z0-9]+/g) || []).filter(w => w.length > 1)
+
+function buscar (texto) {
+  const ts = tokens(texto)
+  if (!ts.length) return []
+  const { docs, index, lens, avg } = DATA
+  const N = docs.length, k1 = 1.5, b = 0.75
+  const puntos = new Map()
+
+  ts.forEach((t, i) => {
+    const terminos = index[t] ? [[t, 1]] : []
+    if (i === ts.length - 1 && t.length >= 3) {
+      for (const k in index) {
+        if (k !== t && k.startsWith(t) && terminos.length < 20) terminos.push([k, 0.5])
+      }
+    }
+    terminos.forEach(([k, peso]) => {
+      const post = index[k]
+      const n = post.length
+      const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5))
+      post.forEach(([d, tf]) => {
+        const s = idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * lens[d] / (avg || 1))) * peso
+        puntos.set(d, (puntos.get(d) || 0) + s)
+      })
+    })
+  })
+  return [...puntos].sort((x, y) => y[1] - x[1]).slice(0, 20)
+}
+
+function pintar () {
+  const t0 = performance.now()
+  const lista = buscar(q.value)
+  const ms = (performance.now() - t0).toFixed(1)
+  out.textContent = ''
+  if (!q.value.trim()) { meta.textContent = ''; return }
+  meta.textContent = lista.length + ' resultados (' + ms + ' ms)'
+  lista.forEach(([d]) => {
+    const doc = DATA.docs[d]
+    const caja = document.createElement('div'); caja.className = 'res'
+    const a = document.createElement('a')
+    a.href = doc.u; a.textContent = doc.t; a.rel = 'noopener noreferrer'
+    const u = document.createElement('div'); u.className = 'url'; u.textContent = doc.u
+    const s = document.createElement('p'); s.className = 'sn'; s.textContent = doc.s
+    caja.append(a, u, s)
+    out.append(caja)
+  })
+}
+
+fetch('index.json')
+  .then(r => { if (!r.ok) throw new Error('sin índice'); return r.json() })
+  .then(d => {
+    DATA = d
+    info.textContent = d.docs.length + ' páginas indexadas · ' + Object.keys(d.index).length + ' palabras distintas'
+    q.disabled = false
+    q.focus()
+  })
+  .catch(() => { info.textContent = 'Todavía no hay índice. Ejecuta el rastreador en la pestaña Actions.' })
+
+q.addEventListener('input', pintar)
+</script>
+</body>
+</html>
